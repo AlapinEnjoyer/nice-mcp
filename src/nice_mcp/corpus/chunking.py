@@ -133,7 +133,7 @@ def chunk_page(
         for blocks in _group_blocks(semantic_blocks(section.body), preferred_tokens, hard_tokens, token_counter):
             ordinal = next_ordinal.get(path_key, 0)
             next_ordinal[path_key] = ordinal + 1
-            content = section.heading_line.rstrip() + "\n\n" + "\n".join(block.rstrip() for block in blocks) + "\n"
+            content = section.heading_line.rstrip() + "\n\n" + "\n\n".join(block.rstrip() for block in blocks) + "\n"
             chunk_id = chunk_id_for(page.canonical_url, section.heading_path, ordinal)
             chunks.append(
                 DocChunk(

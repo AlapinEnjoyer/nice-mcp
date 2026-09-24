@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
@@ -179,12 +180,13 @@ def update_digest_from_file(digest: Digest, path: Path) -> None:
 
 
 def activate_snapshot(snapshot: Path, current: Path) -> None:
-    """Atomically update a symlink after a snapshot has been validated."""
+    """Atomically update a relative symlink after a snapshot has been validated."""
     snapshot = snapshot.resolve(strict=True)
     current.parent.mkdir(parents=True, exist_ok=True)
+    target = Path(os.path.relpath(snapshot, current.parent.resolve(strict=True)))
     temporary = current.with_name(f".{current.name}.tmp")
     temporary.unlink(missing_ok=True)
-    temporary.symlink_to(snapshot, target_is_directory=True)
+    temporary.symlink_to(target, target_is_directory=True)
     temporary.replace(current)
 
 

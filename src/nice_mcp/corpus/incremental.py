@@ -45,21 +45,18 @@ def chunk_incrementally(
     prior_ids = set(previous_manifest.source_hashes) if previous_manifest else set()
 
     chunks: list[DocChunk] = []
+    reused_page_ids: set[str] = set()
     added_pages = 0
     changed_pages = 0
     reused_pages = 0
-    rebuilt_chunks = 0
-    reused_chunks = 0
     for page in sorted(pages, key=lambda item: item.page_id):
         unchanged = prior_hashes.get(page.page_id) == page.source_hash
         has_prior_chunks = page.page_id in prior_chunks_by_page
         if unchanged and has_prior_chunks:
-            reused = sorted(
-                prior_chunks_by_page[page.page_id], key=lambda item: (item.heading_path, item.local_ordinal)
-            )
+            reused = _order_page_chunks(prior_chunks_by_page[page.page_id])
             chunks.extend(reused)
+            reused_page_ids.add(page.page_id)
             reused_pages += 1
-            reused_chunks += len(reused)
             continue
         rebuilt = chunk_page(
             page,
@@ -68,13 +65,15 @@ def chunk_incrementally(
             token_counter=token_counter,
         )
         chunks.extend(rebuilt)
-        rebuilt_chunks += len(rebuilt)
         if page.page_id in prior_ids:
             changed_pages += 1
         else:
             added_pages += 1
 
-    return _remove_section_aggregates(chunks), IncrementalBuildStats(
+    retained = _remove_section_aggregates(chunks)
+    reused_chunks = sum(1 for chunk in retained if chunk.page_id in reused_page_ids)
+    rebuilt_chunks = len(retained) - reused_chunks
+    return retained, IncrementalBuildStats(
         added_pages=added_pages,
         changed_pages=changed_pages,
         removed_pages=len(prior_ids - current_ids),
@@ -82,6 +81,32 @@ def chunk_incrementally(
         rebuilt_chunks=rebuilt_chunks,
         reused_chunks=reused_chunks,
     )
+
+
+def _fallback_sort_key(item: DocChunk) -> tuple[tuple[str, ...], int, str]:
+    """Deterministic fallback ordering when chunk links are absent or cyclic."""
+    return (item.heading_path, item.local_ordinal, item.chunk_id)
+
+
+def _order_page_chunks(page_chunks: list[DocChunk]) -> list[DocChunk]:
+    """Reconstruct document reading order from chunk adjacency links."""
+    by_id = {chunk.chunk_id: chunk for chunk in page_chunks}
+    heads = sorted(
+        (chunk for chunk in page_chunks if chunk.previous_chunk_id not in by_id),
+        key=_fallback_sort_key,
+    )
+    ordered: list[DocChunk] = []
+    visited: set[str] = set()
+    for head in heads:
+        current: DocChunk | None = head
+        while current is not None and current.chunk_id not in visited:
+            ordered.append(current)
+            visited.add(current.chunk_id)
+            current = by_id.get(current.next_chunk_id) if current.next_chunk_id else None
+    if len(ordered) < len(page_chunks):
+        remaining = sorted((chunk for chunk in page_chunks if chunk.chunk_id not in visited), key=_fallback_sort_key)
+        ordered.extend(remaining)
+    return ordered
 
 
 def _remove_section_aggregates(chunks: list[DocChunk]) -> list[DocChunk]:

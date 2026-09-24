@@ -3,7 +3,7 @@
 import asyncio
 import shutil
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -187,7 +187,7 @@ def validate_requested_components(requested: set[str]) -> bool:
 
 
 @contextmanager
-def staged_snapshot(output_root: Path) -> Iterator[SnapshotStage]:
+def staged_snapshot(output_root: Path) -> Generator[SnapshotStage]:
     """Yield a temporary snapshot stage and remove it unless it is promoted."""
     snapshots = output_root / "snapshots"
     snapshots.mkdir(parents=True, exist_ok=True)

@@ -5,7 +5,7 @@ from nice_mcp.retrieval.base import RankedChunk, Retriever
 HYBRID_CANDIDATES = 40
 HYBRID_RRF_K = 60
 HYBRID_BM25_WEIGHT = 1.0
-HYBRID_DENSE_WEIGHT = 7.0
+HYBRID_DENSE_WEIGHT = 1.25
 
 
 class HybridRetriever:
@@ -31,10 +31,11 @@ class HybridRetriever:
 
     def search(self, query: str, limit: int) -> list[RankedChunk]:
         """Fuse two independent rankings with RRF."""
+        candidates = max(self._candidates, limit)
         scores: dict[str, float] = {}
         for weight, ranking in (
-            (self._bm25_weight, self._bm25.search(query, self._candidates)),
-            (self._dense_weight, self._dense.search(query, self._candidates)),
+            (self._bm25_weight, self._bm25.search(query, candidates)),
+            (self._dense_weight, self._dense.search(query, candidates)),
         ):
             for rank, result in enumerate(ranking, start=1):
                 scores[result.chunk_id] = scores.get(result.chunk_id, 0.0) + weight / (self._rrf_k + rank)

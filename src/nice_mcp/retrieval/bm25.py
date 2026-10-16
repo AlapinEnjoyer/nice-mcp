@@ -10,6 +10,8 @@ from nice_mcp.retrieval.base import RankedChunk, searchable_text
 
 TOKEN_PATTERN = r"(?u)\b[A-Za-z_][A-Za-z0-9_.]*\b|\b\d+\b"
 QUERY_TERM = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*|\d+")
+IDENTIFIER = re.compile(r"\b[A-Za-z_][A-Za-z0-9_.]*\b")
+IDENTIFIER_SPLIT = re.compile(r"[._]+")
 
 
 class BM25Retriever:
@@ -51,8 +53,14 @@ class BM25Retriever:
         """Retrieve lexical matches and hide backend-specific scores."""
         if not QUERY_TERM.findall(query):
             return []
+        expanded_query = _expand_identifiers(query)
         tokens = bm25s.tokenize(
-            [query], lower=True, token_pattern=TOKEN_PATTERN, stopwords="english", show_progress=False, allow_empty=True
+            [expanded_query],
+            lower=True,
+            token_pattern=TOKEN_PATTERN,
+            stopwords="english",
+            show_progress=False,
+            allow_empty=True,
         )
         documents, scores = self._index.retrieve(
             tokens, corpus=self._corpus, k=min(limit, len(self._corpus)), show_progress=False
@@ -65,7 +73,18 @@ class BM25Retriever:
         return sorted(results, key=lambda item: (-item.score, item.chunk_id))[:limit]
 
 
+def _expand_identifiers(text: str) -> str:
+    """Append split sub-tokens for dotted and snake_case identifiers."""
+    extras: list[str] = []
+    for token in IDENTIFIER.findall(text):
+        if "." in token or "_" in token:
+            extras.extend(part for part in IDENTIFIER_SPLIT.split(token) if len(part) >= 2)
+    if not extras:
+        return text
+    return f"{text}\n{' '.join(extras)}"
+
+
 def _lexical_text(chunk: DocChunk) -> str:
     """Boost structural and API fields through deterministic term repetition."""
     heading = f"{chunk.title} {' '.join(chunk.heading_path)}"
-    return f"{heading}\n{heading}\n{heading}\n{searchable_text(chunk)}"
+    return _expand_identifiers(f"{heading}\n{heading}\n{heading}\n{searchable_text(chunk)}")

@@ -153,7 +153,9 @@ def build_retrieval_components(
     components: dict[str, ComponentManifest] = {}
     bm25_path = Path("indexes/bm25")
     BM25Retriever.build(chunks).save(staging / bm25_path)
-    components["bm25"] = component_manifest(bm25_path, staging, {"backend": "bm25s", "method": "lucene"})
+    components["bm25"] = component_manifest(
+        bm25_path, staging, {"backend": "bm25s", "method": "lucene", "identifier_expansion": "true"}
+    )
     if include_dense:
         from nice_mcp.retrieval.dense import DENSE_MODEL_ID, DenseRetriever
 

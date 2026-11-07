@@ -15,7 +15,7 @@ def load_token_counter(model_id: str) -> Callable[[str], int]:
     try:
         from transformers import AutoTokenizer
     except ImportError as error:
-        raise RuntimeError("model tokenization requires the 'neural' optional dependencies") from error
+        raise RuntimeError("model tokenization requires the 'transformers' package") from error
 
     tokenizer = cast(_Tokenizer, AutoTokenizer.from_pretrained(model_id))
     return lambda text: len(tokenizer.encode(text, add_special_tokens=True))

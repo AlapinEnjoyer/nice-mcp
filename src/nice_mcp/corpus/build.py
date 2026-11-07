@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from nice_mcp.config import BuildConfig
+from nice_mcp.config import DEFAULT_DENSE_MODEL_ID, BuildConfig
 from nice_mcp.corpus.fetch import fetch_corpus
 from nice_mcp.corpus.incremental import chunk_incrementally
 from nice_mcp.corpus.models import DocChunk
@@ -63,10 +63,11 @@ def build_corpus_snapshot(
     regression_override: str | None = None,
     full_rebuild: bool = False,
     dense_device: str = "auto",
+    dense_model: str = DEFAULT_DENSE_MODEL_ID,
 ) -> BuiltSnapshot:
     """Fetch, chunk, index, validate, and write an immutable corpus snapshot."""
     include_dense = validate_requested_components(requested)
-    config = BuildConfig()
+    config = BuildConfig(tokenizer=dense_model)
     current = output_root / "current"
     if current.exists():
         active_manifest, active_chunks = load_snapshot(current.resolve(strict=True), verify_components=False)
@@ -95,6 +96,7 @@ def build_corpus_snapshot(
             stage.staging,
             include_dense=include_dense,
             dense_device=dense_device,
+            dense_model=dense_model,
         )
         manifest = write_snapshot(
             stage.staging,
@@ -117,17 +119,20 @@ def reindex_snapshot(
     requested: set[str],
     *,
     dense_device: str = "auto",
+    dense_model: str | None = None,
 ) -> BuiltSnapshot:
     """Create a new immutable revision with selected retrieval components."""
     include_dense = validate_requested_components(requested)
     source = snapshot.resolve(strict=True)
     prior, chunks = load_snapshot(source, verify_components=False)
+    resolved_model = dense_model or prior.build_config.tokenizer
     with staged_snapshot(output_root) as stage:
         components = build_retrieval_components(
             chunks,
             stage.staging,
             include_dense=include_dense,
             dense_device=dense_device,
+            dense_model=resolved_model,
         )
         manifest = write_snapshot(
             stage.staging,
@@ -148,6 +153,7 @@ def build_retrieval_components(
     *,
     include_dense: bool,
     dense_device: str = "auto",
+    dense_model: str = DEFAULT_DENSE_MODEL_ID,
 ) -> dict[str, ComponentManifest]:
     """Build mandatory BM25 and, optionally, a dense index in a staged snapshot."""
     components: dict[str, ComponentManifest] = {}
@@ -157,15 +163,16 @@ def build_retrieval_components(
         bm25_path, staging, {"backend": "bm25s", "method": "lucene", "identifier_expansion": "true"}
     )
     if include_dense:
-        from nice_mcp.retrieval.dense import DENSE_MODEL_ID, DenseRetriever
+        from nice_mcp.retrieval.dense import DenseRetriever
 
         dense_path = Path("indexes/dense")
         DenseRetriever.build(
             chunks,
             staging / dense_path,
+            model_id=dense_model,
             device=dense_device,
         )
-        components["dense"] = component_manifest(dense_path, staging, {"model_id": DENSE_MODEL_ID})
+        components["dense"] = component_manifest(dense_path, staging, {"model_id": dense_model})
     return components
 
 

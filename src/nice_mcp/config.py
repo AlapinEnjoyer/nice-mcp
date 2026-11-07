@@ -7,6 +7,8 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_DENSE_MODEL_ID = "Alibaba-NLP/gte-modernbert-base"
+
 
 class RetrieverMode(StrEnum):
     """Retrieval strategies selectable at runtime."""
@@ -42,4 +44,4 @@ class BuildConfig(BaseModel):
     source_index_url: str = "https://nicegui.io/static/search_index.json"
     preferred_tokens: int = 450
     hard_tokens: int = 500
-    tokenizer: str = "BAAI/bge-small-en-v1.5"
+    tokenizer: str = DEFAULT_DENSE_MODEL_ID

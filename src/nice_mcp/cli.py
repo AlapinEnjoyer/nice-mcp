@@ -5,7 +5,7 @@ from pathlib import Path
 
 import typer
 
-from nice_mcp.config import Settings, get_settings
+from nice_mcp.config import DEFAULT_DENSE_MODEL_ID, Settings, get_settings
 from nice_mcp.corpus.artifact import install_artifact, package_snapshot
 from nice_mcp.corpus.build import BUILD_COMPONENTS, build_corpus_snapshot, reindex_snapshot
 from nice_mcp.corpus.snapshot import (
@@ -35,7 +35,10 @@ def build_corpus(
     retrievers: str = typer.Option("bm25", help="Comma-separated components: bm25,dense."),
     regression_override: str | None = typer.Option(None, help="Audited reason to bypass count regression gates."),
     full_rebuild: bool = typer.Option(False, "--full-rebuild", help="Ignore reusable page chunks."),
-    dense_device: str = typer.Option("auto", help="Dense build device: auto, cpu, or mps."),
+    dense_device: str = typer.Option("auto", help="Dense build device: auto, cpu, cuda, or mps."),
+    dense_model: str = typer.Option(
+        DEFAULT_DENSE_MODEL_ID, help="Hugging Face model ID for tokenization and dense embeddings."
+    ),
 ) -> None:
     """Fetch, chunk, index, validate, and atomically activate a corpus."""
     requested = _parse_component_set(retrievers, allowed=BUILD_COMPONENTS, require="bm25")
@@ -46,6 +49,7 @@ def build_corpus(
         regression_override=regression_override,
         full_rebuild=full_rebuild,
         dense_device=dense_device,
+        dense_model=dense_model,
     )
     activate_snapshot(built.path, current)
     typer.echo(built.manifest.model_dump_json(indent=2))
@@ -56,11 +60,12 @@ def build_index(
     snapshot: Path = typer.Argument(..., exists=True),
     output_root: Path = typer.Option(Path("data")),
     retrievers: str = typer.Option("bm25,dense"),
-    dense_device: str = typer.Option("auto", help="Dense build device: auto, cpu, or mps."),
+    dense_device: str = typer.Option("auto", help="Dense build device: auto, cpu, cuda, or mps."),
+    dense_model: str | None = typer.Option(None, help="Override dense model ID (defaults to snapshot tokenizer)."),
 ) -> None:
     """Create a new immutable revision with selected retrieval components."""
     requested = _parse_component_set(retrievers, allowed=BUILD_COMPONENTS, require="bm25")
-    built = reindex_snapshot(snapshot, output_root, requested, dense_device=dense_device)
+    built = reindex_snapshot(snapshot, output_root, requested, dense_device=dense_device, dense_model=dense_model)
     typer.echo(str(built.path))
 
 

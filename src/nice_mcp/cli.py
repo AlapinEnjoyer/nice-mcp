@@ -5,7 +5,7 @@ from pathlib import Path
 
 import typer
 
-from nice_mcp.config import DEFAULT_DENSE_MODEL_ID, Settings, get_settings
+from nice_mcp.config import DEFAULT_DENSE_MODEL_ID, Settings, configure_logging, get_settings
 from nice_mcp.corpus.artifact import install_artifact, package_snapshot
 from nice_mcp.corpus.build import BUILD_COMPONENTS, build_corpus_snapshot, reindex_snapshot
 from nice_mcp.corpus.snapshot import (
@@ -17,6 +17,12 @@ from nice_mcp.server.app import create_http_app, create_mcp_server
 from nice_mcp.server.runtime import CorpusService
 
 app = typer.Typer(no_args_is_help=True, help="Build and serve NiceGUI documentation snapshots.")
+
+
+@app.callback()
+def _configure_cli() -> None:
+    """Configure stderr logging for all CLI subcommands."""
+    configure_logging(get_settings().log_level)
 
 
 def _parse_component_set(value: str, *, allowed: set[str], require: str | None = None) -> set[str]:
@@ -102,6 +108,7 @@ def _load_service() -> tuple[Settings, CorpusService]:
         settings.snapshot_path,
         settings.retriever,
         dense_device=settings.dense_device,
+        verify_components=settings.verify_on_startup,
     )
 
 

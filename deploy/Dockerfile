@@ -46,6 +46,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     NICE_MCP_HOST=0.0.0.0 \
     NICE_MCP_PORT=8000 \
     NICE_MCP_SNAPSHOT_PATH=/data/current \
+    NICE_MCP_VERIFY_ON_STARTUP=false \
     PYTHONUNBUFFERED=1
 
 RUN groupadd --system nice-mcp \

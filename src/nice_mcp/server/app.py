@@ -5,6 +5,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from nice_mcp import __version__
 from nice_mcp.server.runtime import CorpusService
 from nice_mcp.server.tools import register_tools
 
@@ -15,7 +16,7 @@ def create_mcp_server(service: CorpusService) -> MCPServer:
         name="nice-mcp",
         title="NiceGUI Documentation",
         description="Unofficial retrieval server for NiceGUI documentation.",
-        version="0.1.0",
+        version=__version__,
     )
     register_tools(server, service)
     return server

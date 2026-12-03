@@ -64,14 +64,14 @@ class BaseChunkOutput(ContractModel):
     title: str
     heading_path: list[str]
     canonical_url: str
+    previous_chunk_id: str | None
+    next_chunk_id: str | None
 
 
 class SearchResult(BaseChunkOutput):
     """A ranked documentation discovery object."""
 
     excerpt: str
-    previous_chunk_id: str | None
-    next_chunk_id: str | None
 
 
 class SearchDocsOutput(ContractModel):

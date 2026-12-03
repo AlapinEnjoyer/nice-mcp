@@ -15,6 +15,7 @@ def create_retriever(
     manifest: SnapshotManifest,
     *,
     dense_device: str = "auto",
+    verify_components: bool = True,
 ) -> Retriever:
     """Load the selected retriever or fail rather than silently falling back."""
 
@@ -23,7 +24,7 @@ def create_retriever(
         if component is None:
             raise RuntimeError(f"snapshot does not contain required {name!r} component")
         try:
-            return verify_component(snapshot, name, component)
+            return verify_component(snapshot, name, component, verify_checksum=verify_components)
         except ValueError as error:
             raise RuntimeError(str(error)) from error
 

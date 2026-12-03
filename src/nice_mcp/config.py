@@ -1,5 +1,7 @@
 """Application and build configuration."""
 
+import logging
+import sys
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -26,8 +28,24 @@ class Settings(BaseSettings):
     snapshot_path: Path = Path("data/current")
     dense_device: str = "auto"
     retriever: RetrieverMode = RetrieverMode.HYBRID
+    verify_on_startup: bool = True
+    log_level: str = "INFO"
     host: str = "127.0.0.1"
     port: int = 8000
+
+
+def configure_logging(level: str = "INFO") -> None:
+    """Configure stderr logging so stdio MCP stdout traffic stays clean."""
+    numeric_level = getattr(logging, level.upper(), logging.INFO)
+    logging.basicConfig(
+        level=numeric_level,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        stream=sys.stderr,
+        force=True,
+    )
+    if numeric_level > logging.DEBUG:
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 @lru_cache

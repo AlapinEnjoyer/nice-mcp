@@ -143,13 +143,19 @@ def load_snapshot(directory: Path, *, verify_components: bool = True) -> tuple[S
     return manifest, chunks
 
 
-def verify_component(snapshot: Path, name: str, component: ComponentManifest) -> Path:
+def verify_component(
+    snapshot: Path,
+    name: str,
+    component: ComponentManifest,
+    *,
+    verify_checksum: bool = True,
+) -> Path:
     """Resolve and verify one component path inside a snapshot."""
     snapshot = snapshot.resolve(strict=True)
     component_path = (snapshot / component.relative_path).resolve(strict=True)
     if snapshot not in component_path.parents:
         raise ValueError(f"component path escapes snapshot: {name}")
-    if component.sha256 and component.sha256 != tree_checksum(component_path):
+    if verify_checksum and component.sha256 and component.sha256 != tree_checksum(component_path):
         raise ValueError(f"component checksum mismatch: {name}")
     return component_path
 

@@ -1,6 +1,8 @@
 """Stateless runtime corpus service."""
 
+import logging
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +16,8 @@ from nice_mcp.contracts import (
 from nice_mcp.corpus.models import DocChunk
 from nice_mcp.corpus.snapshot import SnapshotManifest, load_snapshot
 from nice_mcp.retrieval import Retriever, create_retriever
+
+logger = logging.getLogger(__name__)
 
 TERM = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*|\d+")
 IDENTIFIER_SPLIT = re.compile(r"[._]+")
@@ -74,11 +78,29 @@ class CorpusService:
         mode: RetrieverMode = RetrieverMode.BM25,
         *,
         dense_device: str = "auto",
+        verify_components: bool = True,
     ) -> "CorpusService":
         """Load and validate all immutable process-level resources."""
+        started = time.perf_counter()
         resolved = snapshot.resolve(strict=True)
         manifest, chunks = load_snapshot(resolved, verify_components=False)
-        retriever = create_retriever(mode, resolved, manifest, dense_device=dense_device)
+        retriever = create_retriever(
+            mode,
+            resolved,
+            manifest,
+            dense_device=dense_device,
+            verify_components=verify_components,
+        )
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        logger.info(
+            "Loaded corpus snapshot %s (%d chunks, mode=%s, device=%s, verify=%s) in %.0fms",
+            manifest.corpus_revision,
+            len(chunks),
+            mode.value,
+            dense_device,
+            verify_components,
+            elapsed_ms,
+        )
         return cls(manifest, {chunk.chunk_id: chunk for chunk in chunks}, retriever)
 
     def search(self, query: str, limit: int = 5) -> SearchDocsOutput:
@@ -118,6 +140,8 @@ class CorpusService:
                     title=chunk.title,
                     heading_path=list(chunk.heading_path),
                     canonical_url=chunk.canonical_url,
+                    previous_chunk_id=chunk.previous_chunk_id,
+                    next_chunk_id=chunk.next_chunk_id,
                     content_markdown=chunk.content_markdown,
                 )
             )

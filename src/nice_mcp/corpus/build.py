@@ -1,6 +1,7 @@
 """Offline corpus snapshot build orchestration."""
 
 import asyncio
+import logging
 import shutil
 import tempfile
 from collections.abc import Generator
@@ -24,6 +25,7 @@ from nice_mcp.corpus.tokens import load_token_counter
 from nice_mcp.corpus.validation import validate_chunks, validate_regression, validate_source_sizes
 from nice_mcp.retrieval.bm25 import BM25Retriever
 
+logger = logging.getLogger(__name__)
 BUILD_COMPONENTS = {"bm25", "dense"}
 
 
@@ -74,6 +76,7 @@ def build_corpus_snapshot(
     else:
         active_manifest, active_chunks = None, []
 
+    logger.info("Loading tokenizer %s", config.tokenizer)
     token_counter = load_token_counter(config.tokenizer)
     pages = asyncio.run(fetch_corpus(config.source_index_url))
     chunks, incremental_stats = chunk_incrementally(
@@ -83,6 +86,13 @@ def build_corpus_snapshot(
         previous_chunks=active_chunks,
         force_full=full_rebuild,
         token_counter=token_counter,
+    )
+    logger.info(
+        "Chunked %d pages into %d chunks (reused=%d, rebuilt=%d)",
+        len(pages),
+        len(chunks),
+        incremental_stats.reused_chunks,
+        incremental_stats.rebuilt_chunks,
     )
     report = validate_chunks(chunks)
     validate_regression(report.page_count, report.chunk_count, active_manifest, override_reason=regression_override)
@@ -110,7 +120,9 @@ def build_corpus_snapshot(
         )
         load_snapshot(stage.staging)
         set_distribution_permissions(stage.staging)
-        return BuiltSnapshot(manifest, stage.promote(manifest.corpus_revision))
+        promoted = stage.promote(manifest.corpus_revision)
+        logger.info("Published snapshot %s at %s", manifest.corpus_revision, promoted)
+        return BuiltSnapshot(manifest, promoted)
 
 
 def reindex_snapshot(
@@ -157,6 +169,7 @@ def build_retrieval_components(
 ) -> dict[str, ComponentManifest]:
     """Build mandatory BM25 and, optionally, a dense index in a staged snapshot."""
     components: dict[str, ComponentManifest] = {}
+    logger.info("Building BM25 index for %d chunks", len(chunks))
     bm25_path = Path("indexes/bm25")
     BM25Retriever.build(chunks).save(staging / bm25_path)
     components["bm25"] = component_manifest(
@@ -165,6 +178,7 @@ def build_retrieval_components(
     if include_dense:
         from nice_mcp.retrieval.dense import DenseRetriever
 
+        logger.info("Building dense index with %s on device=%s", dense_model, dense_device)
         dense_path = Path("indexes/dense")
         DenseRetriever.build(
             chunks,

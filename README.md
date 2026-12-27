@@ -62,8 +62,12 @@ All retrieval components:
 uv run nice-mcp build-corpus --output-root data --retrievers bm25,dense
 ```
 
-By default, `auto` uses Apple MPS when available and otherwise falls back to
-CPU. Use `--dense-device cpu` or `--dense-device mps` to override selection.
+By default, `auto` uses CUDA or Apple MPS when available and otherwise falls back
+to CPU. Use `--dense-device cpu`, `cuda`, or `mps` to override selection.
+
+Dense retrieval defaults to `Alibaba-NLP/gte-modernbert-base` (8,192-token
+context). Pass `--dense-model <hf-model-id>` to `build-corpus` or `build-index`
+to override the tokenizer and embedding model.
 
 The builder discovers NiceGUI pages from its search index, requests each page as
 Markdown using `Accept: text/markdown`, validates and chunks it, builds selected
@@ -80,11 +84,13 @@ into the immutable snapshot, so serving requires no network access. Each manifes
 records the corpus revision, source hashes, build configuration, and retrieval
 component metadata.
 
-Validate and package a snapshot independently of the application image:
+Validate, inspect, package, and prune snapshots independently of the application image:
 
 ```bash
 uv run nice-mcp validate-corpus data/current
+uv run nice-mcp search "ui.table pagination" --compare --show-scores
 uv run nice-mcp package-corpus data/current
+uv run nice-mcp prune-snapshots --output-root data --keep 2
 ```
 
 ## Run
@@ -96,7 +102,9 @@ uv run nice-mcp serve
 ```
 
 Dense and hybrid retrieval use automatic device selection by default. Set
-`NICE_MCP_DENSE_DEVICE=cpu` or `mps` to override it.
+`NICE_MCP_DENSE_DEVICE=cpu`, `cuda`, or `mps` to override it. Set
+`NICE_MCP_VERIFY_ON_STARTUP=false` to skip rehashing model weights on trusted
+local/container startups, and `NICE_MCP_LOG_LEVEL=DEBUG` to adjust stderr logs.
 
 Valid retrievers are `bm25`, `dense`, and `hybrid`.
 
@@ -105,4 +113,36 @@ Production MCP is Streamable HTTP at `/mcp`. `/health/live` and
 
 ```bash
 uv run nice-mcp stdio
+```
+
+### MCP Client Configuration
+
+Streamable HTTP (Docker or `nice-mcp serve`):
+
+```json
+{
+  "mcpServers": {
+    "nicegui-docs": {
+      "url": "http://127.0.0.1:8000/mcp"
+    }
+  }
+}
+```
+
+Local stdio:
+
+```json
+{
+  "mcpServers": {
+    "nicegui-docs": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/nice-mcp", "nice-mcp", "stdio"],
+      "env": {
+        "NICE_MCP_SNAPSHOT_PATH": "/path/to/nice-mcp/data/current",
+        "NICE_MCP_RETRIEVER": "hybrid",
+        "NICE_MCP_VERIFY_ON_STARTUP": "false"
+      }
+    }
+  }
+}
 ```

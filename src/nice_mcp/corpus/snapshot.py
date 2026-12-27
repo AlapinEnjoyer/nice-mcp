@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
@@ -201,3 +202,42 @@ def set_distribution_permissions(snapshot: Path) -> None:
     snapshot.chmod(0o755)
     for path in snapshot.rglob("*"):
         path.chmod(0o755 if path.is_dir() else 0o644)
+
+
+def _snapshot_sort_key(snapshot: Path) -> tuple[float, str]:
+    """Order snapshot directories newest-first using manifest timestamp or mtime."""
+    manifest_path = snapshot / "manifest.json"
+    if manifest_path.is_file():
+        try:
+            manifest = SnapshotManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+            return (datetime.fromisoformat(manifest.built_at).timestamp(), snapshot.name)
+        except (OSError, ValueError):
+            pass
+    return (snapshot.stat().st_mtime, snapshot.name)
+
+
+def prune_snapshots(output_root: Path, *, keep: int = 2, dry_run: bool = False) -> list[Path]:
+    """Remove old immutable snapshots while always preserving the active revision."""
+    if keep < 1:
+        raise ValueError("keep must be at least 1")
+    snapshots_dir = output_root / "snapshots"
+    if not snapshots_dir.is_dir():
+        return []
+    current = output_root / "current"
+    active = current.resolve(strict=True) if current.exists() else None
+    candidates = [item.resolve() for item in snapshots_dir.iterdir() if item.is_dir() and not item.name.startswith(".")]
+    ordered = sorted(candidates, key=_snapshot_sort_key, reverse=True)
+
+    retained: set[Path] = set()
+    if active is not None and active in ordered:
+        retained.add(active)
+    for candidate in ordered:
+        if len(retained) >= keep:
+            break
+        retained.add(candidate)
+
+    to_remove = [candidate for candidate in ordered if candidate not in retained]
+    if not dry_run:
+        for candidate in to_remove:
+            shutil.rmtree(candidate)
+    return to_remove
